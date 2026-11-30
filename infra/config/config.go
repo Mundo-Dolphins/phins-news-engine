@@ -2002,6 +2002,60 @@ type EventHandlerConfig struct {
 	Config  map[string]any `yaml:"config"`
 }
 
+// EventDefaultsKey is the settings entry under `events` that provides a
+// shared config block (ADR 0045): its `config` is merged under every
+// handler's own `config` at load time, and the entry is removed from the
+// loaded Config so the dispatcher never sees a handler named
+// "defaults". Only its `config` block is read; `enabled` must stay off.
+const EventDefaultsKey = "defaults"
+
+// mergeEventDefaults folds the events.defaults config block under every
+// handler's own config (mergeConfigMaps, handler's keys win) and removes
+// the defaults entry. A handler without a config of its own receives the
+// defaults block; a handler with one keeps its own keys on top.
+func mergeEventDefaults(cfg *Config) error {
+	def, ok := cfg.Events[EventDefaultsKey]
+	if !ok {
+		return nil
+	}
+	if def.Enabled {
+		return fmt.Errorf("events.%s.enabled: enable each handler explicitly; defaults only provides config values", EventDefaultsKey)
+	}
+	delete(cfg.Events, EventDefaultsKey)
+	if len(def.Config) == 0 {
+		return nil
+	}
+	for name, h := range cfg.Events {
+		h.Config = mergeConfigMaps(def.Config, h.Config)
+		cfg.Events[name] = h
+	}
+	return nil
+}
+
+// mergeConfigMaps returns base overlaid with override (override's keys win).
+// Two values that are both maps merge recursively; lists and scalars
+// replace. An empty result is nil so a handler with no config at all stays
+// without one.
+func mergeConfigMaps(base, override map[string]any) map[string]any {
+	if len(base) == 0 && len(override) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(base)+len(override))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range override {
+		if b, ok := out[k].(map[string]any); ok {
+			if o, ok := v.(map[string]any); ok {
+				out[k] = mergeConfigMaps(b, o)
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
 // validateEvents rejects a blank handler name.
 func (c *Config) validateEvents() error {
 	for name := range c.Events {
@@ -3060,6 +3114,10 @@ func Load(path string) (*Config, error) {
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("config: parse %s: %w", path, err)
+	}
+
+	if err := mergeEventDefaults(&cfg); err != nil {
+		return nil, err
 	}
 
 	applyEnvOverrides(&cfg)
