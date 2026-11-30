@@ -3034,3 +3034,103 @@ llm_servers:
 		t.Errorf("LLMServers = %+v, want %+v", cfg.LLMServers, want)
 	}
 }
+
+func TestLoad_MergesEventDefaults(t *testing.T) {
+	yml := validYAML + `
+events:
+  defaults:
+    config:
+      mode: review
+      review:
+        chat_id: 100
+        user_id: 200
+      providers:
+        - {server: a, model: m1}
+        - {server: b, model: m2}
+      schedule_path: configs/schedule.yml
+  handler_a:
+    enabled: true
+    config:
+      review:
+        chat_id: 1
+      providers:
+        - {server: c, model: m3}
+      custom: keep
+  handler_b:
+    enabled: true
+  handler_c:
+    enabled: false
+    config:
+      mode: direct
+`
+	cfg, err := config.Load(writeFixture(t, yml))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if _, ok := cfg.Events[config.EventDefaultsKey]; ok {
+		t.Fatal("events.defaults must be removed from the loaded config")
+	}
+	a := cfg.Events["handler_a"].Config
+	if a["mode"] != "review" {
+		t.Errorf("handler_a.mode = %v, want review (inherited from defaults)", a["mode"])
+	}
+	if review, _ := a["review"].(map[string]any); review["chat_id"] != 1 || review["user_id"] != 200 {
+		t.Errorf("handler_a.review = %v, want chat_id 1 (handler) and user_id 200 (defaults)", review)
+	}
+	if providers, _ := a["providers"].([]any); len(providers) != 1 {
+		t.Errorf("handler_a.providers = %v, want the handler's own list to replace defaults", providers)
+	}
+	if a["schedule_path"] != "configs/schedule.yml" {
+		t.Errorf("handler_a.schedule_path = %v, want the inherited default", a["schedule_path"])
+	}
+	if a["custom"] != "keep" {
+		t.Errorf("handler_a.custom = %v, want keep (handler's own key survives)", a["custom"])
+	}
+	b := cfg.Events["handler_b"].Config
+	if b["mode"] != "review" || b["custom"] != nil || len(b) != 4 {
+		t.Errorf("handler_b.Config = %v, want the full defaults block and nothing else", b)
+	}
+	if c := cfg.Events["handler_c"].Config; c["mode"] != "direct" {
+		t.Errorf("handler_c.mode = %v, want direct (the handler's key wins)", c["mode"])
+	}
+}
+
+func TestLoad_RejectsEnabledEventDefaults(t *testing.T) {
+	yml := validYAML + `
+events:
+  defaults:
+    enabled: true
+    config:
+      mode: review
+`
+	if _, err := config.Load(writeFixture(t, yml)); err == nil {
+		t.Fatal("Load() error = nil, want events.defaults.enabled: true rejected")
+	}
+}
+
+func TestLoad_EventDefaultsWithoutConfigLeavesHandlersUnchanged(t *testing.T) {
+	yml := validYAML + `
+events:
+  defaults:
+    enabled: false
+  handler_a:
+    enabled: true
+    config:
+      custom: keep
+  handler_b:
+    enabled: true
+`
+	cfg, err := config.Load(writeFixture(t, yml))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if _, ok := cfg.Events[config.EventDefaultsKey]; ok {
+		t.Fatal("events.defaults must be removed from the loaded config")
+	}
+	if a := cfg.Events["handler_a"].Config; len(a) != 1 || a["custom"] != "keep" {
+		t.Errorf("handler_a.Config = %v, want unchanged", a)
+	}
+	if b := cfg.Events["handler_b"].Config; b != nil {
+		t.Errorf("handler_b.Config = %v, want nil (no defaults config to inherit)", b)
+	}
+}
