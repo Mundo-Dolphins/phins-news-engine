@@ -79,9 +79,18 @@ depends on `fetch_sources.<category>.on_missing_dependency` and the profile
 (see [CONFIG-REFERENCE.md](CONFIG-REFERENCE.md#profiles)). Zero active
 sources is always fatal.
 
-The `reddit` fetcher sets `article.MetadataMediaImages` (`media_images`, a
-JSON array of `{"url","type"}`) on image posts whose link is a `.jpg`,
-`.jpeg` or `.png` on `i.redd.it`, so event handlers can download the image.
+The `reddit` category has two transports. `rss` reads the `.rss` endpoint,
+which Reddit ended on 2026-11-13 and now answers with HTTP 429/404;
+`scraping_service` reads the rendered listing page through the host's scraper
+port and parses the page's `<shreddit-post>` elements
+([ADR 0046](adr/0046-reddit-listings-through-the-scraper-port.md)). Both set
+`article.MetadataMediaImages` (`media_images`, a JSON array of
+`{"url","type"}`) on image posts, so event handlers can download the image.
+
+A source whose fetcher keeps failing raises one operator alert through the
+host's `out.Alerter` once `fetch.source_health.alert_after_errors` consecutive
+fetches failed
+([ADR 0047](adr/0047-source-health-alerts.md)).
 
 Optional host extensions in `engine.Options`: `TaskRunners` and
 `TaskTimeout` start the background task loop (every

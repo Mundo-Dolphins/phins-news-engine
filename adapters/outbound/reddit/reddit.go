@@ -1,5 +1,11 @@
-// Package reddit fetches subreddit RSS feeds from Reddit's public .rss
-// endpoints (no authentication). Ported from v1's reddit/fetcher.go.
+// Package reddit fetches subreddit listings. Ported from v1's
+// reddit/fetcher.go.
+//
+// Fetcher reads Reddit's public `.rss` endpoints without authentication. Reddit
+// ended those endpoints on 2026-11-13 (they answer HTTP 429 and then 404 with
+// an empty feed), so it no longer returns articles from reddit.com: it is kept
+// for a host that has its own mirror, and ScraperFetcher (scraping.go) reads
+// the rendered listing through the scraper port instead — see ADR 0046.
 //
 // An image post's picture is exposed as article.MetadataMediaImages when its
 // "[link]" target is an https URL on an allowed image host (default

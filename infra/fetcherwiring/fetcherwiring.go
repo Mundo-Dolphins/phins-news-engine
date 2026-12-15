@@ -83,8 +83,13 @@ type CategoryBuilder func(cfg *config.Config, catalog *sourcesfile.Sources, prof
 // Extensions lets a host program supply builders for categories the library does not implement.
 type Extensions struct {
 	Categories map[string]CategoryBuilder // key = category name: "website","twitter","instagram"
-	// Scraper optionally builds the out.Scraper used as the RSS fallback; nil disables it.
+	// Scraper optionally builds the out.Scraper used as the RSS fallback and
+	// by the reddit entries whose transport is "scraping_service"; nil
+	// disables both.
 	Scraper func(cfg *config.Config, logger out.Logger) out.Scraper
+	// Alerts optionally receives the compositefetcher's "a source keeps
+	// failing" alert (ADR 0037). Nil keeps the fetcher silent.
+	Alerts out.Alerter
 }
 
 // Order is the fixed order in which categories are evaluated and reported.
@@ -124,7 +129,7 @@ func Build(cfg *config.Config, catalog *sourcesfile.Sources, profile config.Prof
 			return buildRSS(c, cat, l, ext.Scraper)
 		},
 		"reddit": func(c *config.Config, cat *sourcesfile.Sources, _ config.Profile, l out.Logger) ([]compositefetcher.Source, CapabilityEntry, bool) {
-			return buildReddit(c, cat, l)
+			return buildReddit(c, cat, l, ext.Scraper)
 		},
 		"bluesky": func(c *config.Config, cat *sourcesfile.Sources, _ config.Profile, l out.Logger) ([]compositefetcher.Source, CapabilityEntry, bool) {
 			return buildBluesky(c, cat, l)
@@ -168,5 +173,7 @@ func Build(cfg *config.Config, catalog *sourcesfile.Sources, profile config.Prof
 		return nil, report, fmt.Errorf("fetcherwiring: no active fetch sources — check fetch_sources in settings.yml and the enabled entries in sources.yml")
 	}
 
-	return compositefetcher.New(allSources, cfg.Fetch.GlobalConcurrency, cfg.Fetch.FanInBuffer, clock, logger), report, nil
+	composite := compositefetcher.New(allSources, cfg.Fetch.GlobalConcurrency, cfg.Fetch.FanInBuffer, clock, logger)
+	composite.SetHealth(compositefetcher.HealthPolicy{AlertAfterErrors: cfg.Fetch.SourceHealth.AlertAfterErrors}, ext.Alerts)
+	return composite, report, nil
 }

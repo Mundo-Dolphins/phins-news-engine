@@ -36,8 +36,12 @@ rss_feeds:
 
 reddit:
   feeds:
+    # transport: scraping_service reads the rendered listing page through the
+    # scraper port. Omit it (or set "rss") for the `.rss` endpoint, which Reddit
+    # retired on 2026-11-13 and now answers with HTTP 429/404.
     - subreddit: example_isotopes_fanclub_placeholder
       mode: new
+      transport: scraping_service
       source_type: social
       interval_minutes: 15
       max_items_per_cycle: 25

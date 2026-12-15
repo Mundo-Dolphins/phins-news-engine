@@ -45,6 +45,10 @@ scraping_service:
 fetch:
   global_concurrency: 6
   fan_in_buffer: 64
+  source_health:
+    # Consecutive failed fetches of one source before it raises an operator
+    # alert (ADR 0047, on top of ADR 0037). 0 keeps the fetcher silent.
+    alert_after_errors: 6
   sources_path: configs/example/sources.yml
 fetch_sources:
   website:
