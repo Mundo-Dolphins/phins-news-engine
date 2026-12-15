@@ -52,6 +52,19 @@ var imagePostTypes = map[string]bool{"image": true, "gallery": true, "crosspost"
 // errNoListingPosts is returned when the rendered page holds no post card.
 var errNoListingPosts = errors.New("reddit: rendered listing has no shreddit-post elements")
 
+// defaultListingAttempts is how many times the listing is requested before the
+// fetcher gives up on a subreddit. A browser render can come back unhydrated —
+// the page chrome without a single post card — while the URL, the session and
+// the service are all fine; that was seen once in three identical calls against
+// the live service. Retrying recovers the blip inside the same cycle instead of
+// losing a poll (and, at a 15-minute cadence, possibly a post).
+const defaultListingAttempts = 3
+
+// listingRetryBackoff paces the retries: the Scraping Service keeps a per-domain
+// minimum delay, so an immediate second call would only trade a lost poll for a
+// rate-limit error. A variable rather than a constant so tests can shorten it.
+var listingRetryBackoff = []time.Duration{2 * time.Second, 5 * time.Second}
+
 // listingTimestampLayouts are the shapes Reddit's `created-timestamp` attribute
 // takes. The listing pages emit microseconds without a colon in the offset
 // ("2026-12-15T07:12:12.463000+0000"), which RFC3339 does not accept; the
@@ -75,11 +88,12 @@ var permalinkIDRe = regexp.MustCompile(`/comments/([^/?]+)/`)
 // Scraping Service. BaseURL defaults to Reddit's real host; tests override it
 // to point at an httptest.Server.
 type ScraperFetcher struct {
-	BaseURL    string
-	feeds      []FeedConfig
-	scraper    appout.Scraper
-	logger     appout.Logger
-	imageHosts []string
+	BaseURL        string
+	feeds          []FeedConfig
+	scraper        appout.Scraper
+	logger         appout.Logger
+	imageHosts     []string
+	listingAttempt int
 }
 
 // NewScraperFetcher builds a ready ScraperFetcher pointed at the real
@@ -93,6 +107,22 @@ func NewScraperFetcher(feeds []FeedConfig, scraper appout.Scraper, logger appout
 func (f *ScraperFetcher) WithImageHosts(hosts ...string) *ScraperFetcher {
 	f.imageHosts = hosts
 	return f
+}
+
+// WithListingAttempts sets how many times a listing is requested before it
+// counts as failed (defaultListingAttempts). One disables the retries; any other
+// non-positive value keeps the default.
+func (f *ScraperFetcher) WithListingAttempts(attempts int) *ScraperFetcher {
+	f.listingAttempt = attempts
+	return f
+}
+
+// attempts returns the configured request count, at least one.
+func (f *ScraperFetcher) attempts() int {
+	if f.listingAttempt > 0 {
+		return f.listingAttempt
+	}
+	return defaultListingAttempts
 }
 
 var _ appout.Fetcher = (*ScraperFetcher)(nil)
@@ -144,22 +174,47 @@ func (f *ScraperFetcher) fetchFeed(ctx context.Context, feed FeedConfig) ([]arti
 
 	// ForceRefresh: a cached listing is a stale listing, and posts missed
 	// between two cycles are gone for good once they age out of the page.
-	result, err := f.scraper.Scrape(ctx, appout.ScrapeRequest{
-		URL:          listingURL,
-		Mode:         appout.ScrapeModeBrowser,
-		ForceRefresh: true,
-	})
-	if err != nil {
-		return nil, err
-	}
+	//
+	// Only the "rendered without post cards" outcome is retried: a transport,
+	// rate-limit or auth error will not fix itself seconds later, and the
+	// compositefetcher's failure streak is what alerts the operator.
+	var (
+		cards *goquery.Selection
+		aterr error
+	)
+	for attempt := 1; attempt <= f.attempts(); attempt++ {
+		if attempt > 1 {
+			wait := listingRetryBackoff[min(attempt-2, len(listingRetryBackoff)-1)]
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(wait):
+			}
+			f.logger.Warn("reddit: listing rendered without post cards; retrying",
+				"subreddit", feed.Subreddit, "attempt", attempt)
+		}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(result.HTML))
-	if err != nil {
-		return nil, fmt.Errorf("reddit: parse listing: %w", err)
+		result, err := f.scraper.Scrape(ctx, appout.ScrapeRequest{
+			URL:          listingURL,
+			Mode:         appout.ScrapeModeBrowser,
+			ForceRefresh: true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		doc, err := goquery.NewDocumentFromReader(strings.NewReader(result.HTML))
+		if err != nil {
+			return nil, fmt.Errorf("reddit: parse listing: %w", err)
+		}
+		cards = doc.Find("shreddit-post")
+		if cards.Length() > 0 {
+			aterr = nil
+			break
+		}
+		aterr = errNoListingPosts
 	}
-	cards := doc.Find("shreddit-post")
-	if cards.Length() == 0 {
-		return nil, errNoListingPosts
+	if aterr != nil {
+		return nil, fmt.Errorf("%w after %d attempts", aterr, f.attempts())
 	}
 
 	now := time.Now().UTC()
