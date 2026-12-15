@@ -1921,6 +1921,10 @@ type FreshnessConfig struct {
 	// LiveUpdates cuts the window of social posts that read as live game
 	// updates to MaxAgeMinutes.
 	LiveUpdates LiveUpdatesConfig `yaml:"live_updates"`
+	// PerSource overrides the window of specific sources in hours, keyed by
+	// source id (`reddit:reddit-sprisotopes`). It replaces the content-type
+	// table for that source and is not cut by live_updates.
+	PerSource map[string]int `yaml:"per_source"`
 }
 
 // LiveUpdatesConfig configures publishing.LiveUpdatePolicy. Disabled when
@@ -1966,17 +1970,33 @@ func (c FreshnessConfig) Validate() error {
 	if c.HardNewsHours <= 0 || c.SocialHours <= 0 || c.AnalysisHours <= 0 || c.DefaultHours <= 0 {
 		return fmt.Errorf("all thresholds must be positive")
 	}
-	return c.LiveUpdates.validate()
+	if err := c.LiveUpdates.validate(); err != nil {
+		return err
+	}
+	for id, hours := range c.PerSource {
+		if strings.TrimSpace(id) == "" {
+			return fmt.Errorf("freshness.per_source: empty source id")
+		}
+		if hours <= 0 {
+			return fmt.Errorf("freshness.per_source[%q] must be positive", id)
+		}
+	}
+	return nil
 }
 
 // Policy converts FreshnessConfig into the domain's FreshnessPolicy.
 func (c FreshnessConfig) Policy() publishing.FreshnessPolicy {
+	per := make(map[string]time.Duration, len(c.PerSource))
+	for id, hours := range c.PerSource {
+		per[id] = time.Duration(hours) * time.Hour
+	}
 	return publishing.FreshnessPolicy{
 		HardNewsHours: c.HardNewsHours,
 		SocialHours:   c.SocialHours,
 		AnalysisHours: c.AnalysisHours,
 		DefaultHours:  c.DefaultHours,
 		LiveUpdates:   c.LiveUpdates.policy(),
+		PerSource:     per,
 	}
 }
 

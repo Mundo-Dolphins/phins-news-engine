@@ -526,6 +526,35 @@ func TestFreshnessConfig_Policy(t *testing.T) {
 	if p.HardNewsHours != 72 || p.SocialHours != 24 || p.AnalysisHours != 168 || p.DefaultHours != 72 {
 		t.Errorf("Policy() = %+v", p)
 	}
+	if len(p.PerSource) != 0 {
+		t.Errorf("Policy().PerSource = %v, want empty", p.PerSource)
+	}
+}
+
+func TestFreshnessConfig_PerSource(t *testing.T) {
+	c := config.FreshnessConfig{
+		HardNewsHours: 72, SocialHours: 3, AnalysisHours: 168, DefaultHours: 72,
+		PerSource: map[string]int{"reddit:reddit-exampleforum": 24},
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v, want nil", err)
+	}
+	if got := c.Policy().PerSource["reddit:reddit-exampleforum"]; got != 24*time.Hour {
+		t.Errorf("Policy().PerSource = %v, want 24h", got)
+	}
+
+	for name, bad := range map[string]config.FreshnessConfig{
+		"non-positive window": {HardNewsHours: 72, SocialHours: 3, AnalysisHours: 168, DefaultHours: 72,
+			PerSource: map[string]int{"reddit:reddit-exampleforum": 0}},
+		"negative window": {HardNewsHours: 72, SocialHours: 3, AnalysisHours: 168, DefaultHours: 72,
+			PerSource: map[string]int{"reddit:reddit-exampleforum": -1}},
+		"blank source id": {HardNewsHours: 72, SocialHours: 3, AnalysisHours: 168, DefaultHours: 72,
+			PerSource: map[string]int{"  ": 24}},
+	} {
+		if err := bad.Validate(); err == nil {
+			t.Errorf("%s: Validate() error = nil, want an error", name)
+		}
+	}
 }
 
 func TestTextNormalizationConfig_PolicyIncludesBoilerplatePhrases(t *testing.T) {

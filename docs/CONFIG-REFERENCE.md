@@ -159,6 +159,7 @@ test fails if a new secret field is not covered.
 |---|---|
 | `freshness.*` | Maximum age in hours: `hard_news_hours`, `social_hours`, `analysis_hours`, `default_hours` |
 | `freshness.live_updates` | `max_age_minutes`, case-insensitive `patterns` and `exclude_patterns`: a social post that reads as news from a game in progress (running score, kickoff, halftime, turnover) expires after `max_age_minutes` instead of `social_hours`; a post matching an exclude pattern (final score, recap) is finished-game news and keeps the normal window; 0 disables |
+| `freshness.per_source` | Maximum age in hours per source id (`rss:isotopes-official: 120`). It replaces the content-type table for that source and `live_updates` does not cut it, so a low-volume forum or fan subreddit keeps posts the social window would drop. Positive values only; sources absent from the map keep their content-type window |
 | `telegram.channel_id` | Destination channel |
 | `telegram.timeout_seconds` | Bot API request timeout |
 | `telegram.session_path` | Session file for a host history client |

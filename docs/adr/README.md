@@ -32,6 +32,7 @@ today.
 | [0045](0045-events-defaults.md) | events.defaults: shared config block merged under every event handler's config |
 | [0046](0046-reddit-listings-through-the-scraper-port.md) | Reddit listings through the scraper port after the `.rss` endpoints ended |
 | [0047](0047-source-health-alerts.md) | A source that keeps failing raises an operator alert |
+| [0048](0048-per-source-freshness-windows.md) | `freshness.per_source`: a window per source id for low-volume feeds |
 
 The numbering has gaps. The engine was extracted from a larger project
 whose other records cover operations and deployment-specific choices and
