@@ -54,6 +54,15 @@ failure from aborting the other subreddits, but returns the joined error when
 *every* feed failed, since the composite fetcher only counts a source as
 failing when its fetcher says so.
 
+**A render can come back empty.** The same URL, session and service can return
+the page shell without a single post card once in a while — observed once in
+three identical calls against the live service. That one outcome is retried (two
+more attempts, paced a few seconds apart because the service keeps a per-domain
+minimum delay); transport, rate-limit and auth errors are not retried, since
+calling again seconds later does not fix them and the failure streak is what
+alerts the operator. Without the retry an isolated blip silently costs a poll —
+and at a 15-minute cadence, possibly a post.
+
 **Media.** `post-type` (`image`, `gallery`, `crosspost`) decides whether the
 card's picture is the post; a video card's poster frame is not. Originals
 (`i.redd.it`) win over derivatives (`preview.redd.it`,
@@ -77,3 +86,5 @@ string — Reddit answers 403 to a bare preview URL. The result keeps the
 - Reddit can still break this: it is an undocumented page, not an API. What
   changed is that breaking it now produces an alert instead of silence, and
   that the fix is one parser function instead of a new transport.
+- The retry turns an intermittent empty render into a slower cycle rather than a
+  failed one; a subreddit that stays empty keeps failing, and keeps alerting.

@@ -210,13 +210,20 @@ func TestScraperFetch_PageWithoutCardsIsAFailure(t *testing.T) {
 	logger := &recordingLogger{}
 	scraper := &fakeScraper{html: "<html><body><h1>Just a moment...</h1></body></html>"}
 
-	f := reddit.NewScraperFetcher([]reddit.FeedConfig{{Subreddit: "sprisotopes"}}, scraper, logger)
+	// One attempt: the retry policy itself is covered by the retry tests, and
+	// this one only asserts that an empty listing is a failure rather than a
+	// silent "nothing new".
+	f := reddit.NewScraperFetcher([]reddit.FeedConfig{{Subreddit: "sprisotopes"}}, scraper, logger).
+		WithListingAttempts(1)
 	articles, err := f.Fetch(context.Background())
 	if err == nil {
 		t.Fatal("Fetch() error = nil, want the every-feed-failed error")
 	}
 	if !strings.Contains(err.Error(), "shreddit-post") {
 		t.Errorf("err = %v, want it to name the missing element", err)
+	}
+	if len(scraper.requests) != 1 {
+		t.Errorf("scrape calls = %d, want 1", len(scraper.requests))
 	}
 	if articles != nil {
 		t.Errorf("articles = %+v, want nil", articles)
