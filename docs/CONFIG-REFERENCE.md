@@ -100,10 +100,12 @@ test fails if a new secret field is not covered.
 | `http.allow_private_hosts` | Let catalog feed URLs reach loopback and private networks; default false ([SECURITY.md](SECURITY.md#url-and-destination-validation)) |
 | `fetch.global_concurrency` | Concurrent source fetches |
 | `fetch.fan_in_buffer` | Buffer between fetchers and the cycle |
+| `fetch.source_health.alert_after_errors` | Consecutive failed fetches of one source before it raises an operator alert ([ADR 0037](adr/0037-operator-alerts.md)); `0` (default) keeps the fetcher silent |
 | `fetch.sources_path` | Source catalog (example: `configs/example/sources.yml`) |
 | `fetch_sources.*` | Per category (`website`, `rss`, `reddit`, `bluesky`, `twitter`, `instagram`, `youtube`): `enabled` and `on_missing_dependency`. The library builds `rss`, `reddit`, `bluesky` and `youtube`; the others need a host builder ([ARCHITECTURE.md](ARCHITECTURE.md#composition)) |
 | `scraping_service.*` | Settings for a host-provided scraper (`enabled`, `base_url`, `timeout_seconds`, `max_retries`, `backoff_base_ms`, `backoff_max_ms`, `response_limit_bytes`, `default_mode`, `default_cache_ttl_seconds`, `concurrency`, `circuit_breaker`, `domains`). The library validates them and passes the configuration to the host's `Scraper` factory; it ships no client |
 | `rss_feeds[].keep_content` (in the sources file) | Keep the item's full text, HTML stripped (one line per paragraph, list item, heading, `<br>`, `div` or table row) and capped at 64 KiB, in `Metadata["full_content"]`; never in the body. Default false ([ADR 0041](adr/0041-background-tasks-and-telegram-updates.md)) |
+| `reddit.feeds[].transport` (in the sources file) | How the listing is read: `scraping_service` (the rendered page through the scraper port) or `rss` (the `.rss` endpoint, which Reddit retired on 2026-11-13). Default `rss` ([ADR 0046](adr/0046-reddit-listings-through-the-scraper-port.md)) |
 | `source_policy.path` | Per-source dedup and publication policies (example: `configs/example/source-policies.yml`) |
 
 ### Normalization, dedup and relevance

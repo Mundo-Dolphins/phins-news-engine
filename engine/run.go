@@ -237,7 +237,28 @@ func Run(ctx context.Context, configPath string, profile config.Profile, logger 
 		return fmt.Errorf("load sources: %w", err)
 	}
 
-	fetcher, capabilityReport, err := fetcherwiring.Build(cfg, sourcesCatalog, profile, realClock, logger, opts.Fetchers)
+	var alerter out.Alerter
+	if !cfg.Alerts.Disabled {
+		chatID := cfg.Alerts.ChatID
+		if chatID == "" {
+			chatID = cfg.Telegram.ChannelID
+		}
+		alerter = telegram.NewAlerter(telegram.AlerterConfig{
+			ChatID: chatID, BotToken: cfg.Telegram.BotToken,
+			Timeout: cfg.Telegram.Timeout(), DedupWindow: cfg.Alerts.DedupWindow(),
+		})
+	}
+
+	// The alerter doubles as the fetcher's "a source keeps failing" sink
+	// (fetch.source_health, ADR 0047). A host that supplied its own alerter in
+	// Options.Fetchers keeps it; otherwise the engine's own one is used, so the
+	// setting works without host cooperation.
+	fetcherOpts := opts
+	if fetcherOpts.Fetchers.Alerts == nil {
+		fetcherOpts.Fetchers.Alerts = alerter
+	}
+
+	fetcher, capabilityReport, err := fetcherwiring.Build(cfg, sourcesCatalog, profile, realClock, logger, fetcherOpts.Fetchers)
 	if err != nil {
 		return err
 	}
@@ -250,18 +271,6 @@ func Run(ctx context.Context, configPath string, profile config.Profile, logger 
 		BotToken:  cfg.Telegram.BotToken,
 		Timeout:   cfg.Telegram.Timeout(),
 	})
-
-	var alerter out.Alerter
-	if !cfg.Alerts.Disabled {
-		chatID := cfg.Alerts.ChatID
-		if chatID == "" {
-			chatID = cfg.Telegram.ChannelID
-		}
-		alerter = telegram.NewAlerter(telegram.AlerterConfig{
-			ChatID: chatID, BotToken: cfg.Telegram.BotToken,
-			Timeout: cfg.Telegram.Timeout(), DedupWindow: cfg.Alerts.DedupWindow(),
-		})
-	}
 
 	// channelImporter is only built when reconciliation is enabled, and only
 	// by the host-supplied Options.ChannelImporter (which owns the session

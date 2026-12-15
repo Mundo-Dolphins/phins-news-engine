@@ -1209,12 +1209,33 @@ func (c WebLookupConfig) Validate() error {
 }
 
 // FetchConfig tunes the compositefetcher adapter: how many sources may run
-// concurrently, how large its backpressure fan-in channel is, and where its
-// source catalog (configs/sources.yml) lives.
+// concurrently, how large its backpressure fan-in channel is, how a failing
+// source reaches the operator, and where its source catalog
+// (configs/sources.yml) lives.
 type FetchConfig struct {
-	GlobalConcurrency int    `yaml:"global_concurrency"`
-	FanInBuffer       int    `yaml:"fan_in_buffer"`
-	SourcesPath       string `yaml:"sources_path"`
+	GlobalConcurrency int                `yaml:"global_concurrency"`
+	FanInBuffer       int                `yaml:"fan_in_buffer"`
+	SourceHealth      SourceHealthConfig `yaml:"source_health"`
+	SourcesPath       string             `yaml:"sources_path"`
+}
+
+// SourceHealthConfig decides when a source that keeps failing raises an
+// operator alert (ADR 0037). A source a platform left behind (Reddit ended its
+// RSS on 2026-11-13) fails every cycle and stays invisible in the logs, so the
+// streak is what makes it loud.
+type SourceHealthConfig struct {
+	// AlertAfterErrors is how many consecutive failed fetches raise one
+	// alert; 0 (the default) keeps the fetcher silent, and the alert repeats
+	// at most once per the alerter's own dedup window.
+	AlertAfterErrors int `yaml:"alert_after_errors"`
+}
+
+// Validate rejects a negative streak length; 0 means "no alert".
+func (c SourceHealthConfig) Validate() error {
+	if c.AlertAfterErrors < 0 {
+		return fmt.Errorf("alert_after_errors must not be negative")
+	}
+	return nil
 }
 
 // Validate checks FetchConfig has the minimum data required.
@@ -1228,7 +1249,7 @@ func (c FetchConfig) Validate() error {
 	if c.SourcesPath == "" {
 		return fmt.Errorf("sources_path is required")
 	}
-	return nil
+	return c.SourceHealth.Validate()
 }
 
 // SourceCategoryConfig gates one of the 7 content-fetching categories

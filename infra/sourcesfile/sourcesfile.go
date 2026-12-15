@@ -204,17 +204,26 @@ func (c RSSFeedConfig) Validate() error {
 	return nil
 }
 
-// RedditConfig lists the subreddit RSS feeds to fetch.
+// RedditConfig lists the subreddit feeds to fetch.
 type RedditConfig struct {
 	Feeds []RedditFeedConfig `yaml:"feeds"`
 }
 
-// RedditFeedConfig is one subreddit's public .rss feed. Mode is one of
-// Reddit's listing modes; empty defaults to "new" at fetch time (see
-// adapters/outbound/reddit).
+// Transport values for RedditFeedConfig.Transport: the `.rss` endpoints (gone
+// from Reddit since 2026-11-13, kept for a host that still has a mirror) and
+// the rendered listing page through the scraper port.
+const (
+	RedditTransportRSS             = "rss"
+	RedditTransportScrapingService = "scraping_service"
+)
+
+// RedditFeedConfig is one subreddit's feed. Mode is one of Reddit's listing
+// modes; empty defaults to "new" at fetch time (see adapters/outbound/reddit).
+// Transport picks how the listing is read; empty means RedditTransportRSS.
 type RedditFeedConfig struct {
 	Subreddit        string `yaml:"subreddit"`
 	Mode             string `yaml:"mode"`
+	Transport        string `yaml:"transport"`
 	SourceType       string `yaml:"source_type"`
 	IntervalMinutes  int    `yaml:"interval_minutes"`
 	MaxItemsPerCycle int    `yaml:"max_items_per_cycle"`
@@ -236,6 +245,11 @@ func (c RedditFeedConfig) Validate() error {
 	case "", "new", "hot", "top", "rising":
 	default:
 		return fmt.Errorf("reddit.feeds[%s]: mode must be 'new', 'hot', 'top' or 'rising', got %q", c.Subreddit, c.Mode)
+	}
+	switch c.Transport {
+	case "", RedditTransportRSS, RedditTransportScrapingService:
+	default:
+		return fmt.Errorf("reddit.feeds[%s]: transport must be 'rss' or 'scraping_service', got %q", c.Subreddit, c.Transport)
 	}
 	if c.IntervalMinutes <= 0 {
 		return fmt.Errorf("reddit.feeds[%s]: interval_minutes must be positive", c.Subreddit)

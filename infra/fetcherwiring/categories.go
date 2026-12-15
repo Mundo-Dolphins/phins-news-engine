@@ -80,26 +80,54 @@ func buildRSS(cfg *config.Config, catalog *sourcesfile.Sources, logger out.Logge
 	return sources, entry, false
 }
 
-func buildReddit(cfg *config.Config, catalog *sourcesfile.Sources, logger out.Logger) ([]compositefetcher.Source, CapabilityEntry, bool) {
+func buildReddit(cfg *config.Config, catalog *sourcesfile.Sources, logger out.Logger, newScraper func(*config.Config, out.Logger) out.Scraper) ([]compositefetcher.Source, CapabilityEntry, bool) {
 	entry := CapabilityEntry{Category: "reddit"}
 	if !cfg.FetchSources.Reddit.Enabled {
 		entry.Reason = fmt.Sprintf(ReasonDisabledFmt, "reddit")
 		return nil, entry, false
 	}
 	rssCfg := RSSClientConfig(cfg)
+	var scraper out.Scraper
+	if cfg.ScrapingService.Enabled && newScraper != nil {
+		scraper = newScraper(cfg, logger)
+	}
 	var sources []compositefetcher.Source
+	missingScraper := false
 	for _, f := range catalog.Reddit.Feeds {
 		if !f.Enabled {
 			continue
 		}
-		feedFetcher := reddit.NewFetcher([]reddit.FeedConfig{{
+		feed := reddit.FeedConfig{
 			Subreddit: f.Subreddit, Mode: f.Mode, SourceType: f.SourceType,
 			MaxAge: time.Duration(f.MaxAgeHours) * time.Hour,
-		}}, rssCfg, logger)
+		}
+		var feedFetcher out.Fetcher
+		if f.Transport == sourcesfile.RedditTransportScrapingService {
+			if scraper == nil {
+				// The catalog asked for the Scraping Service and there is
+				// none: the entry is skipped with a warning and the category
+				// reports the missing dependency, so the policy decides
+				// (fatal in test/production, degrade in local — the entries
+				// built from the other transports still run).
+				logger.Warn("fetcherwiring: reddit entry skipped, no scraper configured", "subreddit", f.Subreddit)
+				missingScraper = true
+				continue
+			}
+			feedFetcher = reddit.NewScraperFetcher([]reddit.FeedConfig{feed}, scraper, logger)
+		} else {
+			feedFetcher = reddit.NewFetcher([]reddit.FeedConfig{feed}, rssCfg, logger)
+		}
 		sources = append(sources, compositefetcher.Source{
 			Name: "reddit:" + f.Subreddit, Fetcher: feedFetcher,
 			Interval: time.Duration(f.IntervalMinutes) * time.Minute, MaxItemsPerCycle: f.MaxItemsPerCycle,
 		})
+	}
+	if missingScraper {
+		entry.Reason = "transport scraping_service needs the Scraping Service"
+		if len(sources) > 0 {
+			entry.Reason += " (other entries are active)"
+		}
+		return sources, entry, true
 	}
 	if len(sources) == 0 {
 		entry.Reason = ReasonNoEnabledEntries
