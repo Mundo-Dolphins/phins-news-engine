@@ -19,6 +19,15 @@ type FreshnessPolicy struct {
 	// LiveUpdates shortens the window of in-game social posts: a score line
 	// or "touchdown" post is worthless once the play is over.
 	LiveUpdates LiveUpdatePolicy
+	// PerSource overrides the window of specific sources, keyed by the string
+	// form of the source id (`reddit:reddit-sprisotopes`). It is the whole
+	// window for that source — the content-type table and the live-update
+	// shortening do not apply to it — because an operator naming a source has
+	// made an explicit editorial decision about it. A low-volume forum or fan
+	// subreddit posts a handful of times a day: its newest post is hours old
+	// by the time the fetcher sees it, and the social window would drop every
+	// one of them.
+	PerSource map[string]time.Duration
 }
 
 // LiveUpdatePolicy gives social posts whose text reads as news from a game in
@@ -52,9 +61,20 @@ func (p LiveUpdatePolicy) Matches(a article.Article) bool {
 	return false
 }
 
-// MaxAgeFor returns the maximum age of a: the content-type window, cut to
-// the live-update window when a reads as a live game update.
+// override returns the per-source window of a, if it has one. A non-positive
+// entry is ignored: it would expire every article of that source.
+func (p FreshnessPolicy) override(a article.Article) (time.Duration, bool) {
+	age, ok := p.PerSource[a.Source.ID.String()]
+	return age, ok && age > 0
+}
+
+// MaxAgeFor returns the maximum age of a: the per-source window when the
+// source has one, otherwise the content-type window, cut to the live-update
+// window when a reads as a live game update.
 func (p FreshnessPolicy) MaxAgeFor(a article.Article) time.Duration {
+	if age, ok := p.override(a); ok {
+		return age
+	}
 	age := p.MaxAge(a.ContentType)
 	if p.LiveUpdates.Matches(a) && p.LiveUpdates.MaxAge < age {
 		return p.LiveUpdates.MaxAge
@@ -80,6 +100,12 @@ func (p FreshnessPolicy) MaxAge(ct article.ContentType) time.Duration {
 // team's game is in progress: every social post is then live commentary and
 // gets the live-update window, whatever its text says.
 func (p FreshnessPolicy) MaxAgeDuringLiveGame(a article.Article) time.Duration {
+	if age, ok := p.override(a); ok {
+		// A source the operator widened on purpose keeps its window during a
+		// game too: the live rule exists to drop in-game commentary from the
+		// high-volume feeds, not to undo an explicit per-source decision.
+		return age
+	}
 	age := p.MaxAgeFor(a)
 	if a.ContentType == article.ContentTypeSocialPost && p.LiveUpdates.MaxAge > 0 && p.LiveUpdates.MaxAge < age {
 		return p.LiveUpdates.MaxAge

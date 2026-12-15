@@ -168,7 +168,7 @@ Source-policy gates A and B change outcomes only when the policy file's
 
 | Event | Reason code | Status | Meaning |
 |---|---|---|---|
-| `freshness` | `published_at outside freshness window` | `rejected_stale` | Older than the window for its content type |
+| `freshness` | `published_at outside freshness window` | `rejected_stale` | Older than the window for its content type, or for its source when `freshness.per_source` names it ([ADR 0048](adr/0048-per-source-freshness-windows.md)) |
 | `publish_deferred` | `burst_limit`, `same_topic_limit`, `quiet_hours` | stays `pending_publication` | Deferred by `publication_policy`; never dropped |
 | `publish_deferred` | `telegram_rate_limit` | stays `pending_publication` | The destination returned 429; retried after the advertised delay |
 | `outbox_expired` | `publish_expired` | `discarded` | The freshness deadline passed before delivery |
