@@ -6,6 +6,7 @@ package rss
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -160,6 +161,12 @@ func (f *Fetcher) fetchFeed(ctx context.Context, feed FeedConfig) ([]article.Art
 				article.MetadataFullContent: truncateRunes(normalization.StripHTMLBlocks(item.Content), maxFullContentBytes),
 			}
 		}
+		if imgs := enclosureMediaImages(item); len(imgs) > 0 {
+			if metadata == nil {
+				metadata = map[string]string{}
+			}
+			metadata[article.MetadataMediaImages] = imgs
+		}
 
 		out = append(out, article.Article{
 			ExternalID:  externalID,
@@ -183,6 +190,34 @@ func (f *Fetcher) fetchFeed(ctx context.Context, feed FeedConfig) ([]article.Art
 		})
 	}
 	return out, nil
+}
+
+// mediaImage mirrors the {"url","type"} shape the website and twitter
+// adapters store under article.MetadataMediaImages, so handlers have one
+// place to look regardless of source type.
+type mediaImage struct {
+	URL  string `json:"url"`
+	Type string `json:"type"`
+}
+
+// enclosureMediaImages returns the JSON array of the item's https image
+// enclosures ("", when none), in the metadata shape handlers expect.
+func enclosureMediaImages(item *gofeed.Item) string {
+	var imgs []mediaImage
+	for _, e := range item.Enclosures {
+		if !strings.HasPrefix(e.URL, "https://") || !strings.HasPrefix(e.Type, "image/") {
+			continue
+		}
+		imgs = append(imgs, mediaImage{URL: e.URL, Type: e.Type})
+	}
+	if len(imgs) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(imgs)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func (f *Fetcher) fetchFeedViaScraper(ctx context.Context, feed FeedConfig) (*gofeed.Feed, error) {
