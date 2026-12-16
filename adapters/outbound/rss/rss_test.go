@@ -274,3 +274,47 @@ func TestKeepContentTruncatesAt64KiB(t *testing.T) {
 		t.Error("truncated content is not valid UTF-8")
 	}
 }
+
+func enclosureFeed(items string) string {
+	return `<?xml version="1.0"?><rss version="2.0"><channel><title>F</title>` + items + `</channel></rss>`
+}
+
+func TestFetch_MapsImageEnclosuresToMediaImages(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(enclosureFeed(
+			`<item><title>Inactives: Week 7 Isotopes at Jets</title><link>https://example.com/1</link><guid>1</guid>` +
+				`<enclosure url="https://static.example.com/img/a.jpg" type="image/jpeg" length="0"/>` +
+				`<enclosure url="http://insecure.example.com/b.mp3" type="audio/mpeg" length="0"/></item>`)))
+	}))
+	defer server.Close()
+
+	f := rss.NewFetcher([]rss.FeedConfig{{Name: "Example Feed", URL: server.URL, SourceType: "hard_news"}}, testClientConfig(), noopLogger{})
+	articles, err := f.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+	if len(articles) != 1 {
+		t.Fatalf("articles = %+v, want 1", articles)
+	}
+	want := `[{"url":"https://static.example.com/img/a.jpg","type":"image/jpeg"}]`
+	if got := articles[0].Metadata[article.MetadataMediaImages]; got != want {
+		t.Errorf("Metadata[media_images] = %q, want %q", got, want)
+	}
+}
+
+func TestFetch_NoEnclosuresLeavesMetadataEmpty(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(enclosureFeed(
+			`<item><title>Plain story</title><link>https://example.com/1</link><guid>1</guid></item>`)))
+	}))
+	defer server.Close()
+
+	f := rss.NewFetcher([]rss.FeedConfig{{Name: "Example Feed", URL: server.URL, SourceType: "hard_news"}}, testClientConfig(), noopLogger{})
+	articles, err := f.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+	if len(articles[0].Metadata) != 0 {
+		t.Errorf("Metadata = %v, want empty", articles[0].Metadata)
+	}
+}
