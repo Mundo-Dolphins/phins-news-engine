@@ -23,11 +23,16 @@ func (s *listingScraper) Scrape(_ context.Context, req appout.ScrapeRequest) (ap
 	return appout.ScrapeResult{FinalURL: req.URL, StatusCode: 200, HTML: s.html, FetchedAt: time.Now().UTC()}, nil
 }
 
-const redditListingHTML = `<html><body><shreddit-post id="t3_1abc" ` +
-	`permalink="/r/example/comments/1abc/hello/" post-title="Isotopes sign a catcher" ` +
-	`author="gm" created-timestamp="2026-12-15T07:12:12.463000+0000" post-type="text">` +
-	`<div property="schema:articleBody" dir="auto">Signed today.</div></shreddit-post>` +
-	`</body></html>`
+// redditListingHTML serves one post an hour old: the listing is filtered by
+// age (MaxAgeHours), so a fixed timestamp would age out of the window and
+// fail the test some days after it was written.
+func redditListingHTML(now time.Time) string {
+	return `<html><body><shreddit-post id="t3_1abc" ` +
+		`permalink="/r/example/comments/1abc/hello/" post-title="Isotopes sign a catcher" ` +
+		`author="gm" created-timestamp="` + now.Add(-time.Hour).UTC().Format("2006-01-02T15:04:05.000000-0700") + `" post-type="text">` +
+		`<div property="schema:articleBody" dir="auto">Signed today.</div></shreddit-post>` +
+		`</body></html>`
+}
 
 func redditCatalog(transport string) *sourcesfile.Sources {
 	return &sourcesfile.Sources{
@@ -58,7 +63,7 @@ func redditConfig() *config.Config {
 }
 
 func TestBuild_RedditScrapingServiceTransport_FetchesRenderedListing(t *testing.T) {
-	scraper := &listingScraper{html: redditListingHTML}
+	scraper := &listingScraper{html: redditListingHTML(time.Now())}
 	cfg := redditConfig()
 
 	ext := fetcherwiring.Extensions{Scraper: func(*config.Config, appout.Logger) appout.Scraper { return scraper }}
