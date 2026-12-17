@@ -123,3 +123,37 @@ func TestArticleLog_ArticlesBetween(t *testing.T) {
 		t.Errorf("empty sources = %v, %v, want empty and no error", empty, err)
 	}
 }
+
+func TestPublicationLog_LastDeliveredBefore(t *testing.T) {
+	db := newTestDB(t)
+	seed := func(id, dest, status, payload string) {
+		t.Helper()
+		seedLogArticle(t, db, id, "src-a", article.StatusPublished, time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC))
+		if _, err := db.Exec(`INSERT INTO publication_outbox (article_id, destination, status, payload, available_at) VALUES (?, ?, ?, ?, '2020-01-01T00:00:00Z')`,
+			id, dest, status, payload); err != nil {
+			t.Fatalf("seed %s: %v", id, err)
+		}
+	}
+	seed("task:pd:2026-11-18", "bluesky", "delivered", `{"text":"old"}`)
+	seed("task:pd:2026-11-19", "bluesky", "delivered", `{"text":"newer"}`)
+	seed("task:pd:2026-11-20", "bluesky", "delivered", `{"text":"same day, excluded"}`)
+	seed("task:pd:2026-11-19", "telegram", "delivered", `{"title":"other dest"}`)
+	seed("task:pd:2026-11-19x", "bluesky", "pending", `{"text":"not delivered"}`)
+	seed("plain:1", "bluesky", "delivered", `{"text":"outside the prefix"}`)
+
+	id, payload, err := sqliteadapter.NewOutboxRepository(db).LastDeliveredBefore(context.Background(), publishing.DestinationBluesky, "task:pd:", "task:pd:2026-11-20")
+	if err != nil {
+		t.Fatalf("LastDeliveredBefore() error = %v", err)
+	}
+	if id != "task:pd:2026-11-19" || payload != `{"text":"newer"}` {
+		t.Fatalf("got (%q, %q), want the newest bluesky thread of 2026-11-19", id, payload)
+	}
+
+	id, payload, err = sqliteadapter.NewOutboxRepository(db).LastDeliveredBefore(context.Background(), publishing.DestinationBluesky, "task:pd:", "task:pd:2026-11-18")
+	if err != nil {
+		t.Fatalf("LastDeliveredBefore() error = %v", err)
+	}
+	if id != "" || payload != "" {
+		t.Fatalf("got (%q, %q), want nothing before the first thread", id, payload)
+	}
+}

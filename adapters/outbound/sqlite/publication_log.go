@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -45,6 +46,26 @@ func (r *OutboxRepository) DeliveredBetween(ctx context.Context, dest publishing
 		return nil, fmt.Errorf("sqlite: delivered between: %w", err)
 	}
 	return out, nil
+}
+
+// LastDeliveredBefore implements ports/out.PublicationLog. The row whose
+// article_id is the greatest below beforeID within [prefix, beforeID) wins:
+// with date keys that is the newest thread before that date. A missing row is
+// "", "", nil.
+func (r *OutboxRepository) LastDeliveredBefore(ctx context.Context, dest publishing.Destination, prefix, beforeID string) (string, string, error) {
+	var id, payload string
+	err := executor(ctx, r.db).QueryRowContext(ctx, `
+		SELECT article_id, payload FROM publication_outbox
+		WHERE destination = ? AND status = 'delivered' AND article_id >= ? AND article_id < ?
+		ORDER BY article_id DESC LIMIT 1
+	`, string(dest.Normalized()), prefix, beforeID).Scan(&id, &payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("sqlite: last delivered before: %w", err)
+	}
+	return id, payload, nil
 }
 
 // ArticleLog implements ports/out.ArticleLog.
