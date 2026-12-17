@@ -25,6 +25,15 @@ type PublicationLog interface {
 	// articles of timed events and tasks are not listed: only publications
 	// of real articles are.
 	DeliveredBetween(ctx context.Context, dest publishing.Destination, from, to time.Time) ([]DeliveredPublication, error)
+
+	// LastDeliveredBefore returns the article_id and the raw payload of the
+	// newest delivered outbox row on dest whose article_id sorts in
+	// [prefix, beforeID), or "", "" when there is none. Handlers remember
+	// what they already published with it: task threads ("task:<kind>:<key>")
+	// are exactly the rows DeliveredBetween excludes, and a date key sorts
+	// with the id, so a prefix and an exclusive upper bound pick the newest
+	// thread before a given day.
+	LastDeliveredBefore(ctx context.Context, dest publishing.Destination, prefix, beforeID string) (articleID, payload string, err error)
 }
 
 // LoggedArticle is one stored article as ArticleLog returns it.
