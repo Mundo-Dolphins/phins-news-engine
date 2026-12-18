@@ -168,6 +168,7 @@ func buildBluesky(cfg *config.Config, catalog *sourcesfile.Sources, logger out.L
 			URI: f.URI, Name: f.Name, SourceType: f.SourceType,
 			MaxAge:      time.Duration(f.MaxAgeHours) * time.Hour,
 			BlockedURLs: f.BlockedURLs, BlockedKeywords: f.BlockedKeywords, KeepKeywords: f.KeepKeywords, SkipAuthors: f.SkipAuthors,
+			PreferredAuthors: f.PreferredAuthors,
 		}}, client, logger)
 		sources = append(sources, compositefetcher.Source{
 			Name: "bluesky-feed:" + f.URI, Fetcher: feedFetcher,

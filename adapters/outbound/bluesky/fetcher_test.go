@@ -165,6 +165,51 @@ func TestFetch_CuratedFeedIsFetchedAlongsideAccounts(t *testing.T) {
 	}
 }
 
+func sprintfFeedPost(t time.Time, uri, handle, display, text string) string {
+	return `{
+  "post": {
+    "uri": "` + uri + `",
+    "author": {"handle": "` + handle + `", "displayName": "` + display + `"},
+    "record": {
+      "text": "` + text + `",
+      "createdAt": "` + t.Format(time.RFC3339) + `",
+      "facets": [{"features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://example.com/story"}]}]
+    }
+  }
+}`
+}
+
+func TestFetch_FeedPreferredAuthorsRankFirst(t *testing.T) {
+	now := time.Now().UTC()
+	feedJSON := authorFeedJSON(sprintfFeedPost(now, "at://did:plc:abc/app.bsky.feed.post/1", "noisy.bsky.social", "Noisy", "random fan vibes post about the team today") + "," +
+		sprintfFeedPost(now, "at://did:plc:abc/app.bsky.feed.post/2", "beat.bsky.social", "Beat Writer", "reported news with real analysis of the roster moves") + "," +
+		sprintfFeedPost(now, "at://did:plc:abc/app.bsky.feed.post/3", "also.bsky.social", "Also Person", "another meme post with no football information"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(feedJSON))
+	}))
+	defer server.Close()
+
+	client := bluesky.NewClient(2*time.Second, 1<<20)
+	client.Host = server.URL
+	f := bluesky.NewFetcher(nil, []bluesky.FeedConfig{{
+		URI: "at://did:plc:x/app.bsky.feed.generator/curated", Name: "Curated", MaxAge: 24 * time.Hour,
+		PreferredAuthors: []string{"@beat.bsky.social"},
+	}}, client, noopLogger{})
+	articles, err := f.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+	if len(articles) != 3 {
+		t.Fatalf("articles = %+v, want 3 (ranking reorders, never drops)", articles)
+	}
+	if articles[0].Author != "Beat Writer" {
+		t.Errorf("articles[0].Author = %q, want the preferred author first", articles[0].Author)
+	}
+	if articles[1].Author != "Noisy" || articles[2].Author != "Also Person" {
+		t.Errorf("non-preferred order = [%q %q], want the original relative order kept", articles[1].Author, articles[2].Author)
+	}
+}
+
 func TestFetch_OneAccountFailureDoesNotStopOthers(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
