@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,6 +40,10 @@ type FeedConfig struct {
 	BlockedKeywords []string
 	KeepKeywords    []string
 	SkipAuthors     []string
+	// PreferredAuthors stably ranks the operator's highest-signal handles
+	// to the front of the feed items before max_items_per_cycle truncation
+	// (see sourcefilter.IsPreferredAuthor). Empty means no ranking.
+	PreferredAuthors []string
 }
 
 // Fetcher fetches every configured account's author feed and every
@@ -122,6 +127,7 @@ func (f *Fetcher) Fetch(ctx context.Context) ([]article.Article, error) {
 			f.logger.Warn("bluesky: curated feed fetch failed", "feed", feed.Name, "err", err.Error())
 			continue
 		}
+		sortPreferredPosts(posts, feed.PreferredAuthors)
 		items := f.parsePosts(posts, sourceOptions{
 			ID: id, Name: name, SourceType: feed.SourceType, MaxAge: feed.MaxAge,
 			BlockedURLs: feed.BlockedURLs, BlockedKeywords: feed.BlockedKeywords, KeepKeywords: feed.KeepKeywords, SkipAuthors: feed.SkipAuthors,
@@ -131,6 +137,21 @@ func (f *Fetcher) Fetch(ctx context.Context) ([]article.Article, error) {
 	}
 
 	return all, nil
+}
+
+// sortPreferredPosts stably moves posts whose author handle is in
+// preferred to the front, keeping the relative order inside each group.
+// The compositefetcher then truncates with items[:max_items_per_cycle], so
+// the per-cycle cut keeps the operator's known-good voices instead of an
+// arbitrary slice of the firehose. No-op when preferred is empty.
+func sortPreferredPosts(posts []feedViewPost, preferred []string) {
+	if len(preferred) == 0 {
+		return
+	}
+	isPreferred := func(p feedViewPost) bool {
+		return sourcefilter.IsPreferredAuthor(p.Post.Author.Handle, preferred)
+	}
+	sort.SliceStable(posts, func(i, j int) bool { return isPreferred(posts[i]) && !isPreferred(posts[j]) })
 }
 
 func (f *Fetcher) parsePosts(posts []feedViewPost, opts sourceOptions) []article.Article {

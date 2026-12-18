@@ -90,6 +90,29 @@ func TestIsSkippedAuthor(t *testing.T) {
 	}
 }
 
+func TestIsPreferredAuthor(t *testing.T) {
+	tests := []struct {
+		name      string
+		author    string
+		preferred []string
+		want      bool
+	}{
+		{"exact match case-insensitive", "TDSportsTalk", []string{"tdsportstalk"}, true},
+		{"match ignoring leading @", "@tdsportstalk", []string{"tdsportstalk"}, true},
+		{"match ignoring surrounding whitespace", " tdsportstalk ", []string{"tdsportstalk"}, true},
+		{"no match", "randomfan", []string{"tdsportstalk"}, false},
+		{"empty author never preferred", "", []string{"tdsportstalk"}, false},
+		{"empty preferred list never prefers", "tdsportstalk", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sourcefilter.IsPreferredAuthor(tt.author, tt.preferred); got != tt.want {
+				t.Errorf("IsPreferredAuthor() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestContentTypeFor(t *testing.T) {
 	tests := []struct {
 		sourceType string

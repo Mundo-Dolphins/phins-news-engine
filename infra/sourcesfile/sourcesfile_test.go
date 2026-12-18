@@ -350,6 +350,59 @@ twitter:
 	}
 }
 
+func TestLoad_ParsesPreferredAuthors(t *testing.T) {
+	const yamlContent = `
+twitter:
+  proxy_base_url: "http://127.0.0.1:8090"
+  searches:
+    - hashtag: "isotopes"
+      name: "Isotopes Community"
+      source_type: social
+      interval_minutes: 60
+      max_items_per_cycle: 3
+      max_age_hours: 24
+      preferred_authors:
+        - "TDSportsTalk"
+        - "@mlfoot"
+      enabled: true
+  lists:
+    - id: "123"
+      name: "Beat list"
+      source_type: social
+      interval_minutes: 60
+      max_items_per_cycle: 5
+      max_age_hours: 24
+      preferred_authors:
+        - "beatwriter"
+      enabled: true
+bluesky:
+  feeds:
+    - uri: "at://did:plc:x/app.bsky.feed.generator/curated"
+      name: "Curated Feed"
+      source_type: social
+      interval_minutes: 5
+      max_items_per_cycle: 5
+      max_age_hours: 24
+      preferred_authors:
+        - "isotopes-fan.bsky.social"
+      enabled: true
+`
+	path := writeFixture(t, yamlContent)
+	s, err := sourcesfile.Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got := s.Twitter.Searches[0].PreferredAuthors; len(got) != 2 || got[0] != "TDSportsTalk" || got[1] != "@mlfoot" {
+		t.Errorf("Twitter.Searches[0].PreferredAuthors = %v", got)
+	}
+	if got := s.Twitter.Lists[0].PreferredAuthors; len(got) != 1 || got[0] != "beatwriter" {
+		t.Errorf("Twitter.Lists[0].PreferredAuthors = %v", got)
+	}
+	if got := s.Bluesky.Feeds[0].PreferredAuthors; len(got) != 1 || got[0] != "isotopes-fan.bsky.social" {
+		t.Errorf("Bluesky.Feeds[0].PreferredAuthors = %v", got)
+	}
+}
+
 func TestInstagramConfig_Validate(t *testing.T) {
 	if err := (sourcesfile.InstagramConfig{}).Validate(); err != nil {
 		t.Errorf("Validate() error = %v, want nil for an entirely empty section", err)

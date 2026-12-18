@@ -321,6 +321,11 @@ type BlueskyFeedConfig struct {
 	BlockedKeywords  []string `yaml:"blocked_keywords"`
 	KeepKeywords     []string `yaml:"keep_keywords"` // exempts an item from blocked_keywords
 	SkipAuthors      []string `yaml:"skip_authors"`
+	// PreferredAuthors ranks the operator's highest-signal accounts to the
+	// front of the fetched items (stable, case-insensitive '@'-trimmed
+	// handle match) so the max_items_per_cycle cut keeps them instead of an
+	// arbitrary slice. Optional; empty means no ranking.
+	PreferredAuthors []string `yaml:"preferred_authors"`
 	Enabled          bool     `yaml:"enabled"`
 }
 
@@ -422,7 +427,12 @@ type TwitterSearchConfig struct {
 	BlockedURLs        []string `yaml:"blocked_urls"`
 	BlockedKeywords    []string `yaml:"blocked_keywords"`
 	KeepKeywords       []string `yaml:"keep_keywords"` // exempts an item from blocked_keywords
-	Enabled            bool     `yaml:"enabled"`
+	// PreferredAuthors ranks the operator's highest-signal accounts to the
+	// front of the fetched items (stable, case-insensitive '@'-trimmed
+	// handle match) so the max_items_per_cycle cut keeps them instead of an
+	// arbitrary slice. Optional; empty means no ranking.
+	PreferredAuthors []string `yaml:"preferred_authors"`
+	Enabled          bool     `yaml:"enabled"`
 }
 
 // Validate checks the structural minimum. hashtag is required unconditionally
@@ -463,7 +473,12 @@ type TwitterListConfig struct {
 	BlockedURLs        []string `yaml:"blocked_urls"`
 	BlockedKeywords    []string `yaml:"blocked_keywords"`
 	KeepKeywords       []string `yaml:"keep_keywords"` // exempts an item from blocked_keywords
-	Enabled            bool     `yaml:"enabled"`
+	// PreferredAuthors ranks the operator's highest-signal accounts to the
+	// front of the fetched items (stable, case-insensitive '@'-trimmed
+	// handle match) so the max_items_per_cycle cut keeps them instead of an
+	// arbitrary slice. Optional; empty means no ranking.
+	PreferredAuthors []string `yaml:"preferred_authors"`
+	Enabled          bool     `yaml:"enabled"`
 }
 
 // Validate checks the structural minimum. id is required unconditionally

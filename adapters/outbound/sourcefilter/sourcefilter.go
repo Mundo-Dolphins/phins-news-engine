@@ -115,15 +115,30 @@ func ContainsBlockedURL(values []string, blockedURLs []string) bool {
 // IsSkippedAuthor reports whether author (case-insensitive, leading '@'
 // trimmed) is in skipAuthors.
 func IsSkippedAuthor(author string, skipAuthors []string) bool {
-	if author == "" || len(skipAuthors) == 0 {
+	return inAuthorList(author, skipAuthors)
+}
+
+// IsPreferredAuthor reports whether author (same normalization as
+// IsSkippedAuthor) is in preferred. Preferred authors are the operator's
+// highest-signal accounts for a multi-author source (hashtag searches,
+// community lists, curated feeds): their items are ranked to the front
+// before max_items_per_cycle truncation, so the per-cycle cut keeps the
+// known-good voices first instead of an arbitrary order slice. Matching is
+// the same case-insensitive '@'-trimmed comparison as skip lists.
+func IsPreferredAuthor(author string, preferred []string) bool {
+	return inAuthorList(author, preferred)
+}
+
+func inAuthorList(author string, list []string) bool {
+	if author == "" || len(list) == 0 {
 		return false
 	}
 	name := strings.ToLower(strings.TrimLeft(strings.TrimSpace(author), "@"))
 	if name == "" {
 		return false
 	}
-	for _, skip := range skipAuthors {
-		if name == strings.ToLower(strings.TrimLeft(strings.TrimSpace(skip), "@")) {
+	for _, candidate := range list {
+		if name == strings.ToLower(strings.TrimLeft(strings.TrimSpace(candidate), "@")) {
 			return true
 		}
 	}
