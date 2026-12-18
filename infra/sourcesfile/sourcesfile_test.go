@@ -355,8 +355,8 @@ func TestLoad_ParsesPreferredAuthors(t *testing.T) {
 twitter:
   proxy_base_url: "http://127.0.0.1:8090"
   searches:
-    - hashtag: "dolphins"
-      name: "Dolphins Community"
+    - hashtag: "isotopes"
+      name: "Isotopes Community"
       source_type: social
       interval_minutes: 60
       max_items_per_cycle: 3
@@ -384,7 +384,7 @@ bluesky:
       max_items_per_cycle: 5
       max_age_hours: 24
       preferred_authors:
-        - "un-dolfan.bsky.social"
+        - "isotopes-fan.bsky.social"
       enabled: true
 `
 	path := writeFixture(t, yamlContent)
@@ -398,7 +398,7 @@ bluesky:
 	if got := s.Twitter.Lists[0].PreferredAuthors; len(got) != 1 || got[0] != "beatwriter" {
 		t.Errorf("Twitter.Lists[0].PreferredAuthors = %v", got)
 	}
-	if got := s.Bluesky.Feeds[0].PreferredAuthors; len(got) != 1 || got[0] != "un-dolfan.bsky.social" {
+	if got := s.Bluesky.Feeds[0].PreferredAuthors; len(got) != 1 || got[0] != "isotopes-fan.bsky.social" {
 		t.Errorf("Bluesky.Feeds[0].PreferredAuthors = %v", got)
 	}
 }
